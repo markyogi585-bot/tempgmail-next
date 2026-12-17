@@ -30,10 +30,10 @@ const SESSIONS_KEY = 'tempgmail.next.sessions';
 const THEME_KEY = 'tempgmail.theme';
 
 const MODES: { id: AliasType; label: string; example: string }[] = [
-  { id: 'dot', label: 'Dot', example: 'u.s.e.r@gmail.com' },
+  { id: 'dot', label: 'Dot Gmail', example: 'u.s.e.r@gmail.com' },
   { id: 'normal', label: 'Non-Dot', example: 'user@gmail.com' },
-  { id: 'plus', label: '+ Tag', example: 'user+a1b2@gmail.com' },
-  { id: 'googlemail', label: 'G-Mail', example: 'user@googlemail.com' },
+  { id: 'plus', label: '+ Tag', example: 'user+tag@gmail.com' },
+  { id: 'googlemail', label: 'Googlemail', example: 'user@googlemail.com' },
 ];
 
 export default function HomePage() {
@@ -43,9 +43,7 @@ export default function HomePage() {
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [messages, setMessages] = useState<MessageSummary[]>([]);
   const [status, setStatus] = useState<{ text: string; tone: '' | 'live' | 'warn' }>({ text: 'idle', tone: '' });
-  const [notice, setNotice] = useState<{ text: string; error?: boolean }>({
-    text: 'Choose Dot, Non-Dot, +Tag, or G-Mail and generate your disposable inbox.',
-  });
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -117,6 +115,7 @@ export default function HomePage() {
           return next;
         });
         setMessages([]);
+        setOpenMsg(null);
         setStatus({ text: 'expired', tone: 'warn' });
         return;
       }
@@ -132,6 +131,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    setOpenMsg(null);
     if (!activeSession) {
       setMessages([]);
       setStatus({ text: 'idle', tone: '' });
@@ -143,14 +143,15 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [activeSession?.alias, fetchMessages]);
 
-  async function createInbox() {
+  async function createInbox(overrideType?: AliasType) {
+    const typeToUse = overrideType || selectedType;
     setBusy(true);
-    setNotice({ text: 'Allocating disposable inbox...' });
+    setNotice(null);
     try {
       const res = await fetch('/api/alias', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: selectedType }),
+        body: JSON.stringify({ type: typeToUse }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not create inbox');
@@ -158,10 +159,10 @@ export default function HomePage() {
         alias: data.alias,
         token: data.token,
         expiresAt: data.expiresAt,
-        type: selectedType,
+        type: typeToUse,
       };
       persistSessions([nextItem, ...sessions.filter((s) => s.alias !== data.alias)], 0);
-      setNotice({ text: 'Inbox active. Checking for OTPs automatically.' });
+      setOpenMsg(null);
     } catch (err) {
       setNotice({ text: err instanceof Error ? err.message : 'Failed to create inbox.', error: true });
     } finally {
@@ -191,6 +192,7 @@ export default function HomePage() {
     }).catch(() => {});
     const remaining = sessions.filter((s) => s.alias !== item.alias);
     persistSessions(remaining, 0);
+    if (item.alias === activeSession?.alias) setOpenMsg(null);
   }
 
   async function readMessage(id: string) {
@@ -206,7 +208,7 @@ export default function HomePage() {
   function copy(text: string, key: string) {
     navigator.clipboard?.writeText(text);
     setCopiedKey(key);
-    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1200);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1400);
   }
 
   const timerText = useMemo(() => {
@@ -232,7 +234,11 @@ export default function HomePage() {
           </span>
           TempGmail
         </Link>
-        <div className="topbar-actions">
+        <div className="topbar-right">
+          <span className={`pill${status.tone ? ` pill-${status.tone}` : ''}`}>
+            <span className="live-dot" aria-hidden="true" />
+            {status.text === 'live' ? 'Live Sync' : status.text}
+          </span>
           <button className="icon-btn" type="button" onClick={toggleTheme} aria-label="Toggle color theme">
             {theme === 'dark' ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -249,29 +255,16 @@ export default function HomePage() {
         </div>
       </header>
 
-      <section className="hero-strip">
-        <div>
-          <h1 className="hero-title">Disposable Gmail &amp; Instant OTP Inbox</h1>
-          <p className="hero-sub">Switch effortlessly between Dot, Non-Dot, +Tag, and Googlemail aliases with zero signup.</p>
+      <section className="hero-box">
+        <div className="hero-head">
+          <h1 className="hero-title">Temporary @gmail.com Inbox</h1>
+          <p className="hero-sub">
+            Switch between Dot, Non-Dot, +Tag, and Googlemail addresses. Instant OTP extraction with zero registration.
+          </p>
         </div>
-        <span className={`pill${status.tone ? ` pill-${status.tone}` : ''}`}>
-          <span className="live-dot" aria-hidden="true" />
-          {status.text === 'live' ? 'Real-Time Sync Active' : status.text}
-        </span>
-      </section>
 
-      <main className="layout">
-        <section className="card" aria-labelledby="addrHeading">
-          <div className="card-head">
-            <h2 className="card-title" id="addrHeading">Address Switcher</h2>
-            <span className="pill" aria-live="polite">{timerText}</span>
-          </div>
-
-          <div className="switch-label">
-            <span>Alias Format</span>
-            <span className="switch-preview">{activeMode.example}</span>
-          </div>
-          <div className="mode-switch" role="group" aria-label="Gmail address type">
+        <div className="mode-bar">
+          <div className="mode-switch" role="group" aria-label="Gmail address mode switch">
             {MODES.map((mode) => (
               <button
                 key={mode.id}
@@ -280,126 +273,231 @@ export default function HomePage() {
                 aria-pressed={selectedType === mode.id}
                 onClick={() => setSelectedType(mode.id)}
               >
-                {mode.label}
+                <span className="mode-name">{mode.label}</span>
+                <span className="mode-ex">{mode.example}</span>
               </button>
             ))}
           </div>
+        </div>
 
-          {!activeSession ? (
-            <button className="btn btn-primary" type="button" disabled={busy} onClick={createInbox}>
-              {busy ? 'Allocating...' : `Generate ${activeMode.label} Inbox`}
+        <div className="addr-bar">
+          <div className="addr-display">
+            {activeSession ? (
+              <span className="addr-value">{activeSession.alias}</span>
+            ) : (
+              <span className="addr-placeholder">Click Generate to create a {activeMode.label} address...</span>
+            )}
+            <span className="pill" aria-live="polite">{timerText}</span>
+          </div>
+          <div className="addr-actions">
+            {activeSession && (
+              <button className="btn btn-primary" type="button" onClick={() => copy(activeSession.alias, 'addr')}>
+                {copiedKey === 'addr' ? 'Copied!' : 'Copy'}
+              </button>
+            )}
+            <button
+              className={activeSession ? 'btn' : 'btn btn-primary'}
+              type="button"
+              disabled={busy}
+              onClick={() => createInbox()}
+            >
+              {busy ? 'Creating...' : activeSession ? 'New' : `Generate ${activeMode.label}`}
             </button>
-          ) : (
-            <div>
-              <div className="address-box">
-                <span className="address-text">{activeSession.alias}</span>
-                <button className="icon-btn" type="button" onClick={() => copy(activeSession.alias, 'addr')}>
-                  {copiedKey === 'addr' ? 'Copied!' : 'Copy'}
+          </div>
+        </div>
+
+        {activeSession && (
+          <div className="action-strip">
+            <div className="action-group">
+              <button className="btn btn-sm" type="button" onClick={fetchMessages}>Check Now</button>
+              <button className="btn btn-sm" type="button" onClick={extendInbox}>Extend +60m</button>
+              <button className="btn btn-sm btn-danger" type="button" onClick={() => deleteInbox()}>Delete</button>
+            </div>
+            <span className="hint" style={{ margin: 0 }}>Auto-checking every 3.5s</span>
+          </div>
+        )}
+
+        {notice && (
+          <p className={`hint${notice.error ? ' hint-error' : ''}`} style={{ textAlign: 'center', marginTop: 12 }}>
+            {notice.text}
+          </p>
+        )}
+
+        {sessions.length > 0 && (
+          <div className="switcher-strip">
+            <span className="switcher-label">Switch Inbox</span>
+            {sessions.map((s, idx) => (
+              <div key={s.alias} className={`inbox-chip${idx === activeIndex ? ' active' : ''}`}>
+                <button
+                  type="button"
+                  className="inbox-chip-btn"
+                  onClick={() => setActiveIndex(idx)}
+                >
+                  <span>{s.alias}</span>
+                  <span className="pill">{s.type}</span>
+                </button>
+                <button
+                  type="button"
+                  className="inbox-chip-del"
+                  aria-label={`Remove ${s.alias}`}
+                  onClick={() => deleteInbox(s)}
+                >
+                  ×
                 </button>
               </div>
-              <div className="btn-grid">
-                <button className="btn" type="button" disabled={busy} onClick={createInbox}>
-                  {busy ? 'Creating...' : `New ${activeMode.label}`}
-                </button>
-                <button className="btn" type="button" onClick={fetchMessages}>Check Now</button>
-                <button className="btn" type="button" onClick={extendInbox}>Extend +60m</button>
-                <button className="btn btn-danger" type="button" onClick={() => deleteInbox()}>Delete</button>
-              </div>
-            </div>
-          )}
+            ))}
+          </div>
+        )}
+      </section>
 
-          <p className={`hint${notice.error ? ' hint-error' : ''}`}>{notice.text}</p>
+      {latestOtp && (
+        <div className="otp-banner">
+          <div>
+            <div className="otp-meta">Verification Code Detected · {latestOtp.from || 'Sender'}</div>
+            <div className="otp-code">{latestOtp.code}</div>
+          </div>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => copy(latestOtp.code || '', 'otp')}
+          >
+            {copiedKey === 'otp' ? 'Copied OTP!' : 'Copy OTP'}
+          </button>
+        </div>
+      )}
 
-          {sessions.length > 0 && (
-            <div className="saved-wrap">
-              <div className="switch-label">
-                <span>Active Inboxes ({sessions.length}/5)</span>
-              </div>
-              <div className="saved-list">
-                {sessions.map((s, idx) => (
-                  <div key={s.alias} className="saved-row">
-                    <button
-                      type="button"
-                      className={`saved-item${idx === activeIndex ? ' active' : ''}`}
-                      onClick={() => setActiveIndex(idx)}
-                    >
-                      <span className="saved-addr">{s.alias}</span>
-                      <span className="pill">{s.type}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`Remove ${s.alias}`}
-                      onClick={() => deleteInbox(s)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
+      <main className="inbox-workspace">
         <section className="card" aria-labelledby="inboxHeading">
           <div className="card-head">
             <h2 className="card-title" id="inboxHeading">
               Inbox <span className="pill">{messages.length}</span>
             </h2>
-            <span className={`pill${status.tone ? ` pill-${status.tone}` : ''}`}>
-              <span className="live-dot" aria-hidden="true" />
-              {status.text}
-            </span>
+            {activeSession && (
+              <button className="btn btn-sm" type="button" onClick={fetchMessages}>Refresh</button>
+            )}
           </div>
-
-          {latestOtp && (
-            <div className="otp-banner">
-              <div>
-                <div className="otp-meta">OTP from {latestOtp.from || 'sender'}</div>
-                <div className="otp-code">{latestOtp.code}</div>
-              </div>
-              <button
-                className="btn btn-primary"
-                type="button"
-                style={{ width: 'auto' }}
-                onClick={() => copy(latestOtp.code || '', 'otp')}
-              >
-                {copiedKey === 'otp' ? 'Copied!' : 'Copy OTP'}
-              </button>
-            </div>
-          )}
 
           {messages.length > 0 ? (
             <ul className="messages">
-              {messages.map((msg) => (
-                <li key={msg.id}>
-                  <button type="button" className="msg" onClick={() => readMessage(msg.id)}>
-                    <div>
-                      <div className="msg-from">{msg.from}</div>
-                      <div className="msg-subject">{msg.subject}</div>
-                      <div className="msg-preview">{msg.preview}</div>
-                    </div>
-                    <div className="msg-right">
-                      {msg.code && <span className="msg-code">{msg.code}</span>}
-                      <span className="msg-time">
-                        {msg.date ? new Date(msg.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                      </span>
-                    </div>
-                  </button>
-                </li>
-              ))}
+              {messages.map((msg) => {
+                const initial = (msg.from || '?').trim()[0]?.toUpperCase() || '?';
+                const isSelected = openMsg?.id === msg.id;
+                return (
+                  <li key={msg.id}>
+                    <button
+                      type="button"
+                      className={`msg${isSelected ? ' active' : ''}`}
+                      onClick={() => readMessage(msg.id)}
+                    >
+                      <span className="avatar" aria-hidden="true">{initial}</span>
+                      <div className="msg-body">
+                        <div className="msg-top">
+                          <span className="msg-from">{msg.from}</span>
+                          <span className="msg-time">
+                            {msg.date ? new Date(msg.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                          </span>
+                        </div>
+                        <div className="msg-subject">{msg.subject}</div>
+                        <div className="msg-preview">{msg.preview}</div>
+                        {msg.code && <span className="msg-code">OTP: {msg.code}</span>}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <div className="empty">
-              Select an Alias Format and click Generate Inbox to receive verification codes instantly.
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+              <div>
+                {activeSession
+                  ? 'Waiting for incoming emails or OTPs...'
+                  : 'Generate an inbox above to start receiving emails.'}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="card reader-pane" aria-label="Email reader">
+          {openMsg ? (
+            <>
+              <div className="card-head">
+                <div>
+                  <h2 className="card-title">{openMsg.subject || '(no subject)'}</h2>
+                  <div className="sheet-meta">
+                    {openMsg.from} · {new Date(openMsg.date).toLocaleString()}
+                  </div>
+                </div>
+                {openMsg.code && (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    type="button"
+                    onClick={() => copy(openMsg.code || '', 'readerOtp')}
+                  >
+                    {copiedKey === 'readerOtp' ? 'Copied!' : `Copy ${openMsg.code}`}
+                  </button>
+                )}
+              </div>
+              <iframe
+                className="reader-frame"
+                title="Email content"
+                sandbox="allow-same-origin allow-popups"
+                srcDoc={
+                  openMsg.html ||
+                  `<pre style="font:14px/1.6 system-ui,sans-serif;white-space:pre-wrap;margin:16px">${openMsg.text || ''}</pre>`
+                }
+              />
+            </>
+          ) : (
+            <div className="empty" style={{ flex: 1, justifyContent: 'center' }}>
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+                <path d="M16 13H8M16 17H8M10 9H8" />
+              </svg>
+              <div>Select a message from the inbox to read its full content here.</div>
             </div>
           )}
         </section>
       </main>
 
+      <section className="bento-grid" aria-label="Features">
+        <div className="bento-card">
+          <div className="bento-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+            </svg>
+          </div>
+          <h3 className="bento-title">Dot &amp; Non-Dot Switch</h3>
+          <p className="bento-desc">Instantly switch between dotted Gmail variants, clean non-dot addresses, +tags, and googlemail.com.</p>
+        </div>
+        <div className="bento-card">
+          <div className="bento-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+          </div>
+          <h3 className="bento-title">Instant OTP Detection</h3>
+          <p className="bento-desc">Verification codes are extracted automatically from incoming emails for one-click copying.</p>
+        </div>
+        <div className="bento-card">
+          <div className="bento-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </div>
+          <h3 className="bento-title">Auto-Expiring Sessions</h3>
+          <p className="bento-desc">Addresses expire automatically after their timer ends, or can be extended anytime with one click.</p>
+        </div>
+      </section>
+
       {openMsg && (
         <div
-          className="sheet"
+          className="sheet mobile-only"
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
