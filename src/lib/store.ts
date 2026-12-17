@@ -200,6 +200,16 @@ export const store = {
     await client.from('tg_accounts').delete().eq('id', id);
   },
 
+  async pruneExpiredAliases(): Promise<void> {
+    const now = Date.now();
+    const client = sb();
+    if (!client) {
+      g.__tgMem!.aliases = g.__tgMem!.aliases.filter((a) => a.expiresAt > now);
+      return;
+    }
+    await client.from('tg_aliases').delete().lte('expires_at', now);
+  },
+
   async getActiveAliases(): Promise<AliasRecord[]> {
     const now = Date.now();
     const client = sb();

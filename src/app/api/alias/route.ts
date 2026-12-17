@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { config } from '@/lib/config';
 import { ALIAS_TYPES, AliasType, generateAlias, randomToken, sha256 } from '@/lib/mailbox';
@@ -44,21 +43,33 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const type = (body.type || 'dot') as AliasType;
   if (!ALIAS_TYPES.includes(type)) {
-    return NextResponse.json({ error: 'Unknown address type.' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid address mode. Use dot or normal.' }, { status: 400 });
   }
 
   const ip = clientIp(req);
   if (!(await verifyTurnstile(String(body.turnstileToken || ''), ip))) {
-    return NextResponse.json({ error: 'Complete Cloudflare verification and try again.' }, { status: 403 });
+    return NextResponse.json({ error: 'Verification failed. Please retry.' }, { status: 403 });
   }
   if (rateLimited(ip)) {
-    return NextResponse.json({ error: 'Too many inboxes. Try again later.' }, { status: 429 });
+    return NextResponse.json({ error: 'Rate limit reached. Try again later.', code: 'RATE_LIMITED' }, { status: 429 });
   }
 
-  const accounts = (await store.getAccounts()).filter((a) => !a.paused && a.status !== 'rejected');
+  await store.pruneExpiredAliases();
+
+  const allAccounts = await store.getAccounts();
+  const accounts = allAccounts.filter((a) => !a.paused && a.status !== 'rejected');
   if (!accounts.length) {
-    return NextResponse.json({ error: 'No mailbox capacity right now. Please try again in a moment.' }, { status: 503 });
+    return NextResponse.json(
+      {
+        error: 'No connected Gmail mailboxes are currently available.',
+        code: 'NO_CAPACITY',
+        totalAccounts: allAccounts.length,
+        retryAfter: 30,
+      },
+      { status: 503 },
+    );
   }
+
   accounts.sort((a, b) => {
     const r = (x: typeof a) => (x.status === 'connected' ? 0 : 1);
     return r(a) - r(b) || a.lastUsedAt - b.lastUsedAt;
@@ -77,8 +88,19 @@ export async function POST(req: NextRequest) {
       break;
     }
   }
+
   if (!address) {
-    return NextResponse.json({ error: 'Could not allocate an address for this mode.' }, { status: 503 });
+    return NextResponse.json(
+      {
+        error:
+          type === 'normal'
+            ? 'All Non-Dot mailboxes are currently assigned. Try Dot Gmail or retry shortly.'
+            : 'All mailbox variants are currently in use. Please retry shortly.',
+        code: 'POOL_EXHAUSTED',
+        retryAfter: 15,
+      },
+      { status: 503 },
+    );
   }
 
   const token = randomToken();
@@ -95,28 +117,6 @@ export async function POST(req: NextRequest) {
     expiresAt,
   });
   await store.updateAccount(chosenAccount.id, { lastUsedAt: now });
-
-  if (config.imap.mock) {
-    await store.saveMessages([
-      {
-        id: crypto.randomUUID(),
-        accountId: chosenAccount.id,
-        uid: now,
-        messageId: `${address}:${now}`,
-        from: 'no-reply@example.test',
-        fromName: 'Demo Sender',
-        to: [address.toLowerCase()],
-        subject: 'Your verification code is 482913',
-        date: new Date().toISOString(),
-        html: '<p>Your verification code is <b>482913</b>.</p>',
-        text: 'Your verification code is 482913.',
-        preview: 'Your verification code is 482913.',
-        code: '482913',
-        hidden: false,
-        createdAt: now,
-      },
-    ]);
-  }
 
   return NextResponse.json({ alias: address, token, expiresAt, type });
 }

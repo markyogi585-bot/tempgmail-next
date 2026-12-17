@@ -9,11 +9,16 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "geist": "^1.10.0",
     "imapflow": "^1.0.164",
+    "lucide-react": "^1.93.0",
     "mailparser": "^3.7.1",
+    "motion": "^15.0.3",
     "next": "^15.1.7",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

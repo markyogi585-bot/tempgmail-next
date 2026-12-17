@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 
-export type AliasType = 'dot' | 'normal' | 'plus' | 'googlemail';
-export const ALIAS_TYPES: AliasType[] = ['dot', 'normal', 'plus', 'googlemail'];
+export type AliasType = 'dot' | 'normal';
+export const ALIAS_TYPES: AliasType[] = ['dot', 'normal'];
 
 export function localPart(email: string): string {
   const at = email.lastIndexOf('@');
@@ -17,11 +17,7 @@ function dotVariant(baseLocal: string): string | null {
     out.push(chars[i]);
   }
   const candidate = out.join('');
-  return candidate === baseLocal ? null : candidate;
-}
-
-function plusVariant(baseLocal: string): string {
-  return `${baseLocal}+${crypto.randomBytes(3).toString('hex')}`;
+  return candidate === baseLocal.replace(/\./g, '') ? null : candidate;
 }
 
 export function generateAlias(
@@ -40,16 +36,11 @@ export function generateAlias(
   }
 
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    let candidate: string | null = null;
-    if (type === 'dot') {
-      const variant = dotVariant(local);
-      if (variant) candidate = `${variant}@${domain}`;
-    } else if (type === 'plus') {
-      candidate = `${plusVariant(cleanLocal)}@${domain}`;
-    } else {
-      candidate = attempt === 0 ? `${cleanLocal}@googlemail.com` : `${plusVariant(cleanLocal)}@googlemail.com`;
+    const variant = dotVariant(local);
+    if (variant) {
+      const candidate = `${variant}@${domain}`;
+      if (!isTaken(candidate)) return candidate;
     }
-    if (candidate && !isTaken(candidate)) return candidate;
   }
   return null;
 }

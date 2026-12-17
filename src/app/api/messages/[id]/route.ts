@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sha256 } from '@/lib/mailbox';
 import { store } from '@/lib/store';
 
+function sanitizeEmailHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<object[\s\S]*?>[\s\S]*?<\/object>/gi, '')
+    .replace(/<embed[\s\S]*?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    // Block remote tracking images by default
+    .replace(/(<img\b[^>]*?)\ssrc\s*=\s*(["'])(https?:\/\/[^"']+)\2/gi, '$1 data-blocked-src=$2$3$2 alt="[blocked remote image]"');
+}
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
@@ -27,5 +38,14 @@ export async function GET(
       code: null,
     });
   }
-  return NextResponse.json(msg);
+  return NextResponse.json({
+    id: msg.id,
+    from: msg.from,
+    fromName: msg.fromName,
+    subject: msg.subject,
+    date: msg.date,
+    html: sanitizeEmailHtml(msg.html),
+    text: msg.text,
+    code: msg.code,
+  });
 }

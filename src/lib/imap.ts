@@ -5,7 +5,9 @@ import { sha256 } from './mailbox';
 import { AccountRecord, CachedMessage, store } from './store';
 
 const CODE_PATTERNS = [
-  /(?:code|otp|pin|passcode|verification)[^0-9]{0,24}(\d{4,8})/i,
+  /(?:code|otp|pin|passcode|verification(?:\s+code)?|token)\s*(?:is|:|#|-)?\s*\b([A-Z]{1,3}-\d{4,8})\b/i,
+  /(?:code|otp|pin|passcode|verification(?:\s+code)?|token)\s*(?:is|:|#|-)?\s*\b((?=[A-Z0-9]*\d)[A-Z0-9]{5,8})\b/i,
+  /\b([A-Z]{1,2}-\d{4,8})\b/,
   /\b(\d{6})\b/,
   /\b(\d{4,8})\b/,
 ];

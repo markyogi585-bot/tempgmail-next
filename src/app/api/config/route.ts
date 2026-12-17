@@ -5,7 +5,7 @@ import { store } from '@/lib/store';
 
 export async function GET() {
   return NextResponse.json({
-    mode: config.turnstile.siteKey ? 'gmail' : 'demo',
+    mode: config.imap.mock ? 'demo' : 'live',
     backend: store.isSupabase() ? 'supabase' : 'memory',
     types: ALIAS_TYPES,
     ttlMinutes: config.ttlMinutes,

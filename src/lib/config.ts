@@ -15,8 +15,8 @@ export const config = {
   extendMinutes: num(process.env.EXTEND_MINUTES, 60),
   maxInboxesPerHour: num(process.env.MAX_INBOXES_PER_HOUR, 30),
 
-  adminPassword: process.env.ADMIN_PASSWORD || 'testpass123',
-  sessionSecret: process.env.SESSION_SECRET || 'dev-session-secret',
+  adminPassword: process.env.ADMIN_PASSWORD || '',
+  sessionSecret: process.env.SESSION_SECRET || '',
   appSecret: process.env.APP_SECRET || '',
 
   turnstile: {
