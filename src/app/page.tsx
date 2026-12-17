@@ -234,7 +234,7 @@ export default function HomePage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--text-primary)] transition-colors duration-200">
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text-primary)]">
         <div className="mx-auto max-w-6xl px-4 pb-12 sm:px-6">
           {/* Compact Header */}
           <header className="flex h-14 items-center justify-between border-b border-[var(--border)]">
