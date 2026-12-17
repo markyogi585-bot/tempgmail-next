@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mail, Moon, Sun } from 'lucide-react';
+import { Mail, Moon, ShieldCheck, Sparkles, Sun, Zap } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { AddressCommandBar } from '@/components/AddressCommandBar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -19,7 +19,7 @@ const SESSIONS_KEY = 'tempgmail.next.sessions.v3';
 const THEME_KEY = 'tempgmail.theme';
 
 export default function HomePage() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
   const [mode, setMode] = useState<AliasMode>('dot');
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
@@ -32,7 +32,6 @@ export default function HomePage() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [openMsg, setOpenMsg] = useState<MessageFull | null>(null);
 
   const activeSession = useMemo(
@@ -48,14 +47,15 @@ export default function HomePage() {
   }, []);
 
   const persistSessions = useCallback((next: SessionItem[], nextIdx: number) => {
-    const valid = next.filter((s) => s.expiresAt > Date.now()).slice(0, 5);
+    const valid = next.slice(0, 5);
     setSessions(valid);
     setActiveIndex(valid.length ? Math.min(Math.max(nextIdx, 0), valid.length - 1) : -1);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(valid));
   }, []);
 
   useEffect(() => {
-    const isDark = localStorage.getItem(THEME_KEY) === 'dark';
+    const stored = localStorage.getItem(THEME_KEY);
+    const isDark = stored ? stored === 'dark' : true;
     setDark(isDark);
     document.documentElement.classList.toggle('dark', isDark);
 
@@ -63,7 +63,7 @@ export default function HomePage() {
       const raw = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
       if (Array.isArray(raw)) {
         const valid = raw
-          .filter((s: SessionItem) => s && s.alias && s.token && s.expiresAt > Date.now() && (s.type === 'dot' || s.type === 'normal'))
+          .filter((s: SessionItem) => s && s.alias && s.token && (s.type === 'dot' || s.type === 'normal'))
           .slice(0, 5);
         setSessions(valid);
         setActiveIndex(valid.length ? 0 : -1);
@@ -71,11 +71,6 @@ export default function HomePage() {
     } catch {
       /* ignore */
     }
-  }, []);
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -132,7 +127,6 @@ export default function HomePage() {
     }
   }, []);
 
-  // Real-time SSE connection with automatic fallback
   useEffect(() => {
     setOpenMsg(null);
     if (!activeSession) {
@@ -156,17 +150,8 @@ export default function HomePage() {
         setConnState('live');
         setLoadingInbox(false);
       } catch {
-        /* ignore malformed */
+        /* ignore */
       }
-    });
-
-    es.addEventListener('expired', () => {
-      es.close();
-      setConnState('expired');
-      persistSessions(
-        sessions.filter((s) => s.alias !== activeSession.alias),
-        0,
-      );
     });
 
     es.onerror = () => {
@@ -245,14 +230,6 @@ export default function HomePage() {
     }
   }
 
-  const timerText = useMemo(() => {
-    if (!activeSession) return '10:00';
-    const left = Math.max(0, activeSession.expiresAt - now);
-    const m = Math.floor(left / 60000);
-    const s = Math.floor((left % 60000) / 1000);
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }, [activeSession, now]);
-
   const latestOtpMsg = useMemo(() => messages.find((m) => m.code) || null, [messages]);
 
   return (
@@ -261,7 +238,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 pb-12 sm:px-6">
           {/* Compact Header */}
           <header className="flex h-14 items-center justify-between border-b border-[var(--border)]">
-            <Link href="/" className="flex items-center gap-2 text-[18px] font-bold tracking-[-0.02em] sm:text-[22px]">
+            <Link href="/" className="flex items-center gap-2.5 text-[18px] font-bold tracking-[-0.02em] sm:text-[20px]">
               <span className="grid h-7 w-7 place-items-center rounded-[7px] bg-[var(--accent)] text-white">
                 <Mail className="h-4 w-4" />
               </span>
@@ -283,11 +260,16 @@ export default function HomePage() {
 
           {/* Workspace */}
           <div className="mt-5 space-y-4">
-            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-4">
-              <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <h1 className="text-[18px] font-semibold tracking-[-0.015em]">
-                  Disposable Gmail Workspace
-                </h1>
+            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] sm:p-5">
+              <div className="mb-3.5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <h1 className="text-[20px] font-semibold tracking-[-0.02em] sm:text-[22px]">
+                    Instant @gmail.com Inbox
+                  </h1>
+                  <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                    Real connected Gmail mailboxes · Dot &amp; Non-Dot modes · No expiry timer
+                  </p>
+                </div>
                 <div className="w-full sm:w-[280px]">
                   <SegmentedControl value={mode} onChange={setMode} />
                 </div>
@@ -298,7 +280,6 @@ export default function HomePage() {
                 activeSession={activeSession}
                 sessions={sessions}
                 activeIndex={activeIndex}
-                timerText={timerText}
                 busy={busy}
                 refreshing={refreshing}
                 onGenerate={createInbox}
@@ -342,13 +323,50 @@ export default function HomePage() {
                 onCopiedOtp={() => showToast('OTP copied')}
               />
             </main>
+
+            {/* Compact Bento Feature Strip */}
+            <section className="grid grid-cols-1 gap-3 pt-1 md:grid-cols-3" aria-label="Capabilities">
+              <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-[13px] font-semibold">Dot &amp; Non-Dot Mapping</h2>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                    Every address maps to a real connected Gmail mailbox with zero fabricated domains.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <Zap className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-[13px] font-semibold">Instant OTP Extraction</h2>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                    Numeric and alphanumeric verification codes are parsed automatically for 1-tap copy.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-[13px] font-semibold">Privacy Sandbox</h2>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                    HTML emails render in a strict sandbox with remote tracking pixels blocked by default.
+                  </p>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
 
         <ConfirmDialog
           open={confirmDelete}
-          title="Delete disposable inbox?"
-          description="This will release the active address and clear its session immediately."
+          title="Delete this inbox?"
+          description="This releases the address and clears its session immediately."
           onConfirm={() => deleteInbox()}
           onCancel={() => setConfirmDelete(false)}
         />

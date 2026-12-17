@@ -29,16 +29,6 @@ export async function GET(req: NextRequest) {
 
       const syncAndPush = async () => {
         if (closed) return;
-        if (record.expiresAt <= Date.now()) {
-          sendEvent('expired', {});
-          closed = true;
-          try {
-            controller.close();
-          } catch {
-            /* ignore */
-          }
-          return;
-        }
         const t0 = performance.now();
         const account = await store.getAccount(record.accountId);
         if (account) {

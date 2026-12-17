@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CopyButton } from './CopyButton';
 import { AliasMode, SessionItem } from './types';
@@ -10,7 +10,6 @@ interface Props {
   activeSession: SessionItem | null;
   sessions: SessionItem[];
   activeIndex: number;
-  timerText: string;
   busy: boolean;
   refreshing: boolean;
   onGenerate: () => void;
@@ -26,7 +25,6 @@ export function AddressCommandBar({
   activeSession,
   sessions,
   activeIndex,
-  timerText,
   busy,
   refreshing,
   onGenerate,
@@ -63,11 +61,6 @@ export function AddressCommandBar({
               </motion.span>
             )}
           </AnimatePresence>
-
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
-            <Clock className="h-3 w-3" />
-            {timerText}
-          </span>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">

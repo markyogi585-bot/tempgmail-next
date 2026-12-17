@@ -105,7 +105,8 @@ export async function POST(req: NextRequest) {
 
   const token = randomToken();
   const now = Date.now();
-  const expiresAt = now + config.ttlMinutes * 60_000;
+  // Persistent inbox (no 10-minute auto-expiry timer; remains active until deleted)
+  const expiresAt = now + 365 * 24 * 60 * 60 * 1000;
 
   await store.addAlias({
     address,

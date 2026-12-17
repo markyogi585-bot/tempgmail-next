@@ -28,7 +28,7 @@ export function MessageReader({ message, onClose, onCopiedOtp }: Props) {
       {/* Desktop Split-Pane */}
       <section
         aria-label="Message preview"
-        className="hidden min-h-[460px] flex-col rounded-[12px] border border-[var(--border)] bg-[var(--surface)] lg:flex"
+        className="hidden min-h-[340px] flex-col rounded-[12px] border border-[var(--border)] bg-[var(--surface)] lg:flex"
       >
         {message ? (
           <>
