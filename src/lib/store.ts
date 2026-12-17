@@ -114,7 +114,7 @@ export const store = {
   async getAccounts(): Promise<AccountRecord[]> {
     const client = sb();
     if (!client) return g.__tgMem!.accounts;
-    const { data, error } = await client.from('accounts').select('*').order('created_at', { ascending: true });
+    const { data, error } = await client.from('tg_accounts').select('*').order('created_at', { ascending: true });
     if (error) throw error;
     return (data || []).map((r) => ({
       id: r.id,
@@ -156,7 +156,7 @@ export const store = {
       g.__tgMem!.accounts.push(account);
       return { account, created: true };
     }
-    const { error } = await client.from('accounts').insert({
+    const { error } = await client.from('tg_accounts').insert({
       id: account.id,
       email: account.email,
       password: account.password,
@@ -185,7 +185,7 @@ export const store = {
     if ('lastSeenAt' in patch) row.last_seen_at = patch.lastSeenAt;
     if ('lastUsedAt' in patch) row.last_used_at = patch.lastUsedAt;
     if (Object.keys(row).length) {
-      await client.from('accounts').update(row).eq('id', id);
+      await client.from('tg_accounts').update(row).eq('id', id);
     }
   },
 
@@ -197,7 +197,7 @@ export const store = {
       g.__tgMem!.messages = g.__tgMem!.messages.filter((m) => m.accountId !== id);
       return;
     }
-    await client.from('accounts').delete().eq('id', id);
+    await client.from('tg_accounts').delete().eq('id', id);
   },
 
   async getActiveAliases(): Promise<AliasRecord[]> {
@@ -207,7 +207,7 @@ export const store = {
       g.__tgMem!.aliases = g.__tgMem!.aliases.filter((a) => a.expiresAt > now);
       return g.__tgMem!.aliases;
     }
-    const { data, error } = await client.from('aliases').select('*').gt('expires_at', now);
+    const { data, error } = await client.from('tg_aliases').select('*').gt('expires_at', now);
     if (error) throw error;
     return (data || []).map((r) => ({
       address: r.address,
@@ -226,7 +226,7 @@ export const store = {
       g.__tgMem!.aliases.push(record);
       return;
     }
-    const { error } = await client.from('aliases').upsert({
+    const { error } = await client.from('tg_aliases').upsert({
       address: record.address,
       token_hash: record.tokenHash,
       account_id: record.accountId,
@@ -250,7 +250,7 @@ export const store = {
       );
     }
     const { data } = await client
-      .from('aliases')
+      .from('tg_aliases')
       .select('*')
       .eq('address', wanted)
       .eq('token_hash', tokenHash)
@@ -275,7 +275,7 @@ export const store = {
       if (item) item.expiresAt = expiresAt;
       return;
     }
-    await client.from('aliases').update({ expires_at: expiresAt }).eq('address', address);
+    await client.from('tg_aliases').update({ expires_at: expiresAt }).eq('address', address);
   },
 
   async dropAlias(address: string): Promise<void> {
@@ -284,7 +284,7 @@ export const store = {
       g.__tgMem!.aliases = g.__tgMem!.aliases.filter((a) => a.address !== address);
       return;
     }
-    await client.from('aliases').delete().eq('address', address);
+    await client.from('tg_aliases').delete().eq('address', address);
   },
 
   async saveMessages(msgs: CachedMessage[]): Promise<void> {
@@ -316,7 +316,7 @@ export const store = {
       hidden: m.hidden,
       created_at: m.createdAt,
     }));
-    await client.from('messages_cache').upsert(rows, { onConflict: 'id' });
+    await client.from('tg_messages_cache').upsert(rows, { onConflict: 'id' });
   },
 
   async getMessagesForAddress(accountId: string, address: string): Promise<CachedMessage[]> {
@@ -328,7 +328,7 @@ export const store = {
       );
     }
     const { data, error } = await client
-      .from('messages_cache')
+      .from('tg_messages_cache')
       .select('*')
       .eq('account_id', accountId)
       .order('created_at', { ascending: false })
@@ -361,7 +361,7 @@ export const store = {
       return g.__tgMem!.messages.find((m) => m.accountId === accountId && m.id === id) || null;
     }
     const { data } = await client
-      .from('messages_cache')
+      .from('tg_messages_cache')
       .select('*')
       .eq('account_id', accountId)
       .eq('id', id)

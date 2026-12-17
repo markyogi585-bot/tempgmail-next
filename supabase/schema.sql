@@ -1,7 +1,7 @@
 -- TempGmail Supabase Schema
 -- Run this in Supabase SQL Editor (https://supabase.com/dashboard -> SQL Editor)
 
-create table if not exists public.accounts (
+create table if not exists public.tg_accounts (
   id uuid primary key,
   email text not null unique,
   password text not null,
@@ -13,22 +13,22 @@ create table if not exists public.accounts (
   created_at bigint not null
 );
 
-create table if not exists public.aliases (
+create table if not exists public.tg_aliases (
   address text primary key,
   token_hash text not null,
-  account_id uuid not null references public.accounts(id) on delete cascade,
+  account_id uuid not null references public.tg_accounts(id) on delete cascade,
   type text not null,
   ip text not null default '',
   created_at bigint not null,
   expires_at bigint not null
 );
 
-create index if not exists idx_aliases_expires_at on public.aliases (expires_at);
-create index if not exists idx_aliases_account_id on public.aliases (account_id);
+create index if not exists idx_aliases_expires_at on public.tg_aliases (expires_at);
+create index if not exists idx_aliases_account_id on public.tg_aliases (account_id);
 
-create table if not exists public.messages_cache (
+create table if not exists public.tg_messages_cache (
   id text primary key,
-  account_id uuid not null references public.accounts(id) on delete cascade,
+  account_id uuid not null references public.tg_accounts(id) on delete cascade,
   uid bigint not null default 0,
   message_id text not null,
   from_addr text not null default '',
@@ -44,8 +44,8 @@ create table if not exists public.messages_cache (
   created_at bigint not null
 );
 
-create index if not exists idx_messages_account_created on public.messages_cache (account_id, created_at desc);
+create index if not exists idx_messages_account_created on public.tg_messages_cache (account_id, created_at desc);
 
-alter table public.accounts enable row level security;
-alter table public.aliases enable row level security;
-alter table public.messages_cache enable row level security;
+alter table public.tg_accounts enable row level security;
+alter table public.tg_aliases enable row level security;
+alter table public.tg_messages_cache enable row level security;
