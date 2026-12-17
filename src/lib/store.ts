@@ -287,6 +287,22 @@ export const store = {
     await client.from('tg_aliases').delete().eq('address', address);
   },
 
+  async getExistingUids(accountId: string): Promise<Set<number>> {
+    const client = sb();
+    if (!client) {
+      return new Set(
+        g.__tgMem!.messages.filter((m) => m.accountId === accountId).map((m) => m.uid),
+      );
+    }
+    const { data } = await client
+      .from('tg_messages_cache')
+      .select('uid')
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    return new Set((data || []).map((r) => Number(r.uid || 0)));
+  },
+
   async saveMessages(msgs: CachedMessage[]): Promise<void> {
     if (!msgs.length) return;
     const client = sb();

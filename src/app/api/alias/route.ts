@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
 
   const accounts = (await store.getAccounts()).filter((a) => !a.paused && a.status !== 'rejected');
   if (!accounts.length) {
-    return NextResponse.json({ error: 'No mailbox capacity right now. Add Gmail accounts in /bigboss.' }, { status: 503 });
+    return NextResponse.json({ error: 'No mailbox capacity right now. Please try again in a moment.' }, { status: 503 });
   }
   accounts.sort((a, b) => {
     const r = (x: typeof a) => (x.status === 'connected' ? 0 : 1);

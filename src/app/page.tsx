@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type AliasType = 'dot' | 'normal' | 'plus' | 'googlemail';
 
@@ -29,11 +29,11 @@ interface MessageFull extends MessageSummary {
 const SESSIONS_KEY = 'tempgmail.next.sessions';
 const THEME_KEY = 'tempgmail.theme';
 
-const MODE_LABELS: { id: AliasType; label: string }[] = [
-  { id: 'dot', label: 'Dot' },
-  { id: 'normal', label: 'Non-Dot' },
-  { id: 'plus', label: '+ Tag' },
-  { id: 'googlemail', label: 'G-Mail' },
+const MODES: { id: AliasType; label: string; example: string }[] = [
+  { id: 'dot', label: 'Dot', example: 'u.s.e.r@gmail.com' },
+  { id: 'normal', label: 'Non-Dot', example: 'user@gmail.com' },
+  { id: 'plus', label: '+ Tag', example: 'user+a1b2@gmail.com' },
+  { id: 'googlemail', label: 'G-Mail', example: 'user@googlemail.com' },
 ];
 
 export default function HomePage() {
@@ -43,7 +43,9 @@ export default function HomePage() {
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [messages, setMessages] = useState<MessageSummary[]>([]);
   const [status, setStatus] = useState<{ text: string; tone: '' | 'live' | 'warn' }>({ text: 'idle', tone: '' });
-  const [notice, setNotice] = useState('Switch between Dot, Non-Dot, +Tag, or Googlemail aliases. Incoming OTPs appear automatically.');
+  const [notice, setNotice] = useState<{ text: string; error?: boolean }>({
+    text: 'Choose Dot, Non-Dot, +Tag, or G-Mail and generate your disposable inbox.',
+  });
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -53,11 +55,13 @@ export default function HomePage() {
     () => (activeIndex >= 0 && activeIndex < sessions.length ? sessions[activeIndex] : null),
     [sessions, activeIndex],
   );
+  const activeRef = useRef<SessionItem | null>(null);
+  activeRef.current = activeSession;
 
   const persistSessions = useCallback((next: SessionItem[], nextIdx: number) => {
     const valid = next.filter((s) => s.expiresAt > Date.now()).slice(0, 5);
     setSessions(valid);
-    setActiveIndex(valid.length ? Math.min(nextIdx, valid.length - 1) : -1);
+    setActiveIndex(valid.length ? Math.min(Math.max(nextIdx, 0), valid.length - 1) : -1);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(valid));
   }, []);
 
@@ -99,28 +103,33 @@ export default function HomePage() {
   };
 
   const fetchMessages = useCallback(async () => {
-    if (!activeSession) return;
+    const current = activeRef.current;
+    if (!current) return;
     try {
       const res = await fetch('/api/messages', {
-        headers: { 'x-alias': activeSession.alias, 'x-token': activeSession.token },
+        headers: { 'x-alias': current.alias, 'x-token': current.token },
       });
       if (res.status === 401) {
-        persistSessions(
-          sessions.filter((_, idx) => idx !== activeIndex),
-          0,
-        );
+        setSessions((prev) => {
+          const next = prev.filter((s) => s.alias !== current.alias);
+          localStorage.setItem(SESSIONS_KEY, JSON.stringify(next));
+          setActiveIndex(next.length ? 0 : -1);
+          return next;
+        });
         setMessages([]);
         setStatus({ text: 'expired', tone: 'warn' });
         return;
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error');
-      setMessages(data.messages || []);
-      setStatus({ text: 'live', tone: 'live' });
+      if (activeRef.current?.alias === current.alias) {
+        setMessages(data.messages || []);
+        setStatus({ text: 'live', tone: 'live' });
+      }
     } catch {
       setStatus({ text: 'retrying', tone: 'warn' });
     }
-  }, [activeSession, activeIndex, sessions, persistSessions]);
+  }, []);
 
   useEffect(() => {
     if (!activeSession) {
@@ -132,11 +141,11 @@ export default function HomePage() {
     fetchMessages();
     const timer = setInterval(fetchMessages, 3500);
     return () => clearInterval(timer);
-  }, [activeSession, fetchMessages]);
+  }, [activeSession?.alias, fetchMessages]);
 
   async function createInbox() {
     setBusy(true);
-    setNotice('Allocating inbox...');
+    setNotice({ text: 'Allocating disposable inbox...' });
     try {
       const res = await fetch('/api/alias', {
         method: 'POST',
@@ -151,10 +160,10 @@ export default function HomePage() {
         expiresAt: data.expiresAt,
         type: selectedType,
       };
-      persistSessions([nextItem, ...sessions], 0);
-      setNotice('Inbox ready. Checking for incoming OTPs every 3 seconds...');
+      persistSessions([nextItem, ...sessions.filter((s) => s.alias !== data.alias)], 0);
+      setNotice({ text: 'Inbox active. Checking for OTPs automatically.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Failed to create inbox.');
+      setNotice({ text: err instanceof Error ? err.message : 'Failed to create inbox.', error: true });
     } finally {
       setBusy(false);
     }
@@ -173,16 +182,15 @@ export default function HomePage() {
     }
   }
 
-  async function deleteInbox() {
-    if (!activeSession) return;
+  async function deleteInbox(target?: SessionItem) {
+    const item = target || activeSession;
+    if (!item) return;
     await fetch('/api/alias', {
       method: 'DELETE',
-      headers: { 'x-alias': activeSession.alias, 'x-token': activeSession.token },
+      headers: { 'x-alias': item.alias, 'x-token': item.token },
     }).catch(() => {});
-    persistSessions(
-      sessions.filter((_, idx) => idx !== activeIndex),
-      0,
-    );
+    const remaining = sessions.filter((s) => s.alias !== item.alias);
+    persistSessions(remaining, 0);
   }
 
   async function readMessage(id: string) {
@@ -210,6 +218,7 @@ export default function HomePage() {
   }, [activeSession, now]);
 
   const latestOtp = useMemo(() => messages.find((m) => m.code), [messages]);
+  const activeMode = useMemo(() => MODES.find((m) => m.id === selectedType) || MODES[0], [selectedType]);
 
   return (
     <div className="wrap">
@@ -224,25 +233,46 @@ export default function HomePage() {
           TempGmail
         </Link>
         <div className="topbar-actions">
-          <button className="icon-btn" type="button" onClick={toggleTheme} aria-label="Toggle theme">
-            {theme === 'dark' ? 'Light' : 'Dark'}
+          <button className="icon-btn" type="button" onClick={toggleTheme} aria-label="Toggle color theme">
+            {theme === 'dark' ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            )}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
-          <Link className="icon-btn" href="/bigboss">
-            Admin
-          </Link>
         </div>
       </header>
+
+      <section className="hero-strip">
+        <div>
+          <h1 className="hero-title">Disposable Gmail &amp; Instant OTP Inbox</h1>
+          <p className="hero-sub">Switch effortlessly between Dot, Non-Dot, +Tag, and Googlemail aliases with zero signup.</p>
+        </div>
+        <span className={`pill${status.tone ? ` pill-${status.tone}` : ''}`}>
+          <span className="live-dot" aria-hidden="true" />
+          {status.text === 'live' ? 'Real-Time Sync Active' : status.text}
+        </span>
+      </section>
 
       <main className="layout">
         <section className="card" aria-labelledby="addrHeading">
           <div className="card-head">
-            <h1 className="card-title" id="addrHeading">Temporary Gmail</h1>
+            <h2 className="card-title" id="addrHeading">Address Switcher</h2>
             <span className="pill" aria-live="polite">{timerText}</span>
           </div>
 
-          <span className="switch-label">Address Type Switch</span>
+          <div className="switch-label">
+            <span>Alias Format</span>
+            <span className="switch-preview">{activeMode.example}</span>
+          </div>
           <div className="mode-switch" role="group" aria-label="Gmail address type">
-            {MODE_LABELS.map((mode) => (
+            {MODES.map((mode) => (
               <button
                 key={mode.id}
                 type="button"
@@ -257,7 +287,7 @@ export default function HomePage() {
 
           {!activeSession ? (
             <button className="btn btn-primary" type="button" disabled={busy} onClick={createInbox}>
-              {busy ? 'Allocating...' : 'Generate Inbox'}
+              {busy ? 'Allocating...' : `Generate ${activeMode.label} Inbox`}
             </button>
           ) : (
             <div>
@@ -268,30 +298,43 @@ export default function HomePage() {
                 </button>
               </div>
               <div className="btn-grid">
-                <button className="btn" type="button" disabled={busy} onClick={createInbox}>New Address</button>
+                <button className="btn" type="button" disabled={busy} onClick={createInbox}>
+                  {busy ? 'Creating...' : `New ${activeMode.label}`}
+                </button>
                 <button className="btn" type="button" onClick={fetchMessages}>Check Now</button>
                 <button className="btn" type="button" onClick={extendInbox}>Extend +60m</button>
-                <button className="btn btn-danger" type="button" onClick={deleteInbox}>Delete</button>
+                <button className="btn btn-danger" type="button" onClick={() => deleteInbox()}>Delete</button>
               </div>
             </div>
           )}
 
-          <p className="hint">{notice}</p>
+          <p className={`hint${notice.error ? ' hint-error' : ''}`}>{notice.text}</p>
 
           {sessions.length > 0 && (
             <div className="saved-wrap">
-              <span className="switch-label">Switch Active Inbox</span>
+              <div className="switch-label">
+                <span>Active Inboxes ({sessions.length}/5)</span>
+              </div>
               <div className="saved-list">
                 {sessions.map((s, idx) => (
-                  <button
-                    key={s.alias}
-                    type="button"
-                    className={`saved-item${idx === activeIndex ? ' active' : ''}`}
-                    onClick={() => setActiveIndex(idx)}
-                  >
-                    <span className="saved-addr">{s.alias}</span>
-                    <span className="pill">{s.type}</span>
-                  </button>
+                  <div key={s.alias} className="saved-row">
+                    <button
+                      type="button"
+                      className={`saved-item${idx === activeIndex ? ' active' : ''}`}
+                      onClick={() => setActiveIndex(idx)}
+                    >
+                      <span className="saved-addr">{s.alias}</span>
+                      <span className="pill">{s.type}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Remove ${s.alias}`}
+                      onClick={() => deleteInbox(s)}
+                    >
+                      ×
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -348,7 +391,7 @@ export default function HomePage() {
             </ul>
           ) : (
             <div className="empty">
-              Select a Gmail mode (Dot, Non-Dot, +Tag, or G-Mail) and click Generate Inbox to receive OTPs instantly.
+              Select an Alias Format and click Generate Inbox to receive verification codes instantly.
             </div>
           )}
         </section>
@@ -356,7 +399,7 @@ export default function HomePage() {
 
       {openMsg && (
         <div
-          className="sheet open"
+          className="sheet"
           role="dialog"
           aria-modal="true"
           onClick={(e) => {

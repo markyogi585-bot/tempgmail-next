@@ -58,6 +58,8 @@ export async function fetchAccountMessages(account: AccountRecord): Promise<void
     port: config.imap.port,
     secure: config.imap.secure,
     auth: { user: account.email, pass: store.decryptPassword(account) },
+    connectionTimeout: 8000,
+    greetingTimeout: 5000,
     logger: false,
   });
 
@@ -72,13 +74,22 @@ export async function fetchAccountMessages(account: AccountRecord): Promise<void
     }
 
     const startSeq = Math.max(1, total - config.imap.historyOnConnect + 1);
-    const parsedBatch: CachedMessage[] = [];
+    const knownUids = await store.getExistingUids(account.id);
+    const newUids: number[] = [];
 
-    for await (const raw of client.fetch(`${startSeq}:*`, {
-      uid: true,
-      source: true,
-      internalDate: true,
-    })) {
+    for await (const header of client.fetch(`${startSeq}:*`, { uid: true })) {
+      if (header.uid && !knownUids.has(header.uid)) {
+        newUids.push(header.uid);
+      }
+    }
+
+    if (!newUids.length) {
+      await store.updateAccount(account.id, { status: 'connected', lastSeenAt: Date.now(), lastError: null });
+      return;
+    }
+
+    const parsedBatch: CachedMessage[] = [];
+    for await (const raw of client.fetch(newUids, { uid: true, source: true, internalDate: true }, { uid: true })) {
       if (!raw.source) continue;
       const parsed = await simpleParser(raw.source);
       const to: string[] = [];
