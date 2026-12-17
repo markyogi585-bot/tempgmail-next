@@ -288,7 +288,7 @@ export default function HomePage() {
                 <h1 className="text-[18px] font-semibold tracking-[-0.015em]">
                   Disposable Gmail Workspace
                 </h1>
-                <div className="w-full sm:w-[340px]">
+                <div className="w-full sm:w-[280px]">
                   <SegmentedControl value={mode} onChange={setMode} />
                 </div>
               </div>

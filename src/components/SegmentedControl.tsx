@@ -39,10 +39,7 @@ export function SegmentedControl({ value, onChange }: Props) {
                 className="absolute inset-0 -z-10 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
               />
             )}
-            <span className="font-semibold">{opt.label}</span>
-            <span className="hidden font-mono text-[11px] text-[var(--text-secondary)] sm:inline">
-              {opt.hint}
-            </span>
+            <span className="whitespace-nowrap font-semibold">{opt.label}</span>
           </button>
         );
       })}
